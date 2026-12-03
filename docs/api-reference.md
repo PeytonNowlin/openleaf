@@ -220,6 +220,7 @@ with no build step and no second install.
 | `registerToolbarItem(spec)` | Add or replace a toolbar control. |
 | `registerIcons(paths)` | Register icon paths for your controls. |
 | `embeddedStylesPlugin()` | Render a CMS schema's embedded CSS through a per-editor scope; `{ isolated: true }` renders unscoped rules only when the view is in its own iframe document. Installed by the element when `preserve-styles` is enabled. |
+| `inertRadioPlugin()` | Install on a custom editor view using `preserveRadios` to keep controls out of its host form and retain them in clipboard HTML. The element installs it automatically. |
 | `registerStyles(css)` | Adopt a stylesheet for your controls. |
 | `t(source)` | Translate a string. Missing keys, and names that only exist on `Object.prototype` (`constructor`, `toString`, …), fall back to `source`. See [authoring-plugins.md §4.10](authoring-plugins.md#410-every-string-you-ship-is-a-translatable-string). |
 | `fill(template, values)` | Replace `{name}` placeholders from own properties of `values`. |
