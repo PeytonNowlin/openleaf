@@ -19,3 +19,25 @@ test('an untouched carousel submits its radios only inside the HTML field', asyn
   }, html)
   expect(result).toEqual({ html, activeRadios: 0, submittedRadio: false })
 })
+
+test('a carousel survives cutting and pasting its serialized clipboard HTML', async ({ page }) => {
+  await page.goto('/packages/element/test/e2e/harness-session.html')
+  const result = await page.evaluate(() => {
+    const host = document.createElement('openleaf-editor') as import('../../src/index.js').OpenLeafEditor
+    host.setAttribute('preserve-radios', '')
+    document.body.append(host)
+    host.value = '<div class="hero"><input type="radio" name="slide" checked=""><label>Slide</label></div>'
+    const view = host.view!
+    const radioMarkup = (html: string) => new DOMParser().parseFromString(html, 'text/html').querySelector('.hero > input')?.outerHTML
+    const original = radioMarkup(host.value)
+    const end = view.state.doc.content.size
+    const clipboard = view.serializeForClipboard(view.state.doc.slice(0, end)).dom.innerHTML
+    view.dispatch(view.state.tr.delete(0, end))
+    view.pasteHTML(clipboard)
+    return { original, copied: radioMarkup(clipboard), pasted: radioMarkup(host.value), radiosInCanvas: view.dom.querySelectorAll('input').length }
+  })
+  expect(result.original).toBeDefined()
+  expect(result.copied).toBe(result.original)
+  expect(result.pasted).toBe(result.original)
+  expect(result.radiosInCanvas).toBe(0)
+})

@@ -27,6 +27,8 @@
  * and is preserved intact.
  */
 
+import { Plugin } from 'prosemirror-state'
+import type { NodeViewConstructor } from 'prosemirror-view'
 import type { NodeSpec } from 'prosemirror-model'
 import { isFullyModelledStyle, safeLang } from './css.js'
 import { DROP_WITH_CONTENT } from './elements.js'
@@ -403,16 +405,10 @@ export function isInsidePreserved(node: Element | null): boolean {
   return false
 }
 
-function rebuildOrCarry(html: string, fallbackTag: 'div' | 'span', preserveRadios: boolean): Element {
+function rebuildOrCarry(html: string, fallbackTag: 'div' | 'span'): Element {
   const doc = ownerDocument()
   const rebuilt = elementFromHtml(html, doc)
   if (rebuilt) {
-    if (preserveRadios && !serializationDocument) {
-      // A disabled control can still join a radio group. Keep controls out of
-      // the editing DOM entirely, including those inside an opaque CMS wrapper.
-      if (isRadio(rebuilt)) return doc.createElement('span')
-      for (const radio of rebuilt.querySelectorAll('input[type="radio" i]')) radio.replaceWith(doc.createElement('span'))
-    }
     preservedElements.add(rebuilt)
     return rebuilt
   }
@@ -420,6 +416,21 @@ function rebuildOrCarry(html: string, fallbackTag: 'div' | 'span', preserveRadio
   carrier.setAttribute('data-openleaf-unparsable', html)
   preservedElements.add(carrier)
   return carrier
+}
+
+/** Keep radio controls out of the live form. Clipboard and storage use the schema serializer. */
+export function inertRadioPlugin(): Plugin {
+  const render: NodeViewConstructor = (node, view) => {
+    const doc = view.dom.ownerDocument
+    const dom = withSerializationDocument(doc, () => rebuildOrCarry(
+      node.attrs['html'] as string, node.isInline ? 'span' : 'div',
+    ))
+    if (isRadio(dom)) return { dom: doc.createElement('span') }
+    // Even disabled radios can join an existing group in the host form.
+    for (const radio of dom.querySelectorAll('input[type="radio" i]')) radio.replaceWith(doc.createElement('span'))
+    return { dom: dom as HTMLElement }
+  }
+  return new Plugin({ props: { nodeViews: { unknown_block: render, unknown_inline: render } } })
 }
 
 /**
@@ -459,7 +470,7 @@ export function unknownBlockSpec(preserveRadios: boolean): NodeSpec {
       },
     ],
     toDOM(node) {
-      return rebuildOrCarry(node.attrs['html'] as string, 'div', preserveRadios)
+      return rebuildOrCarry(node.attrs['html'] as string, 'div')
     },
   }
 }
@@ -627,7 +638,7 @@ export function unknownInlineSpec(preserveRadios: boolean): NodeSpec {
       },
     ],
     toDOM(node) {
-      return rebuildOrCarry(node.attrs['html'] as string, 'span', preserveRadios)
+      return rebuildOrCarry(node.attrs['html'] as string, 'span')
     },
   }
 }

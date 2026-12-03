@@ -63,6 +63,7 @@ import {
   isolatingSelectionPlugin,
   nonEditablePlugin,
   tableCaptionPlugin,
+  inertRadioPlugin,
   onEditorPluginsChange,
   onSchemaExtensionsChange,
   parseFormatList,
@@ -614,6 +615,7 @@ export class OpenLeafEditor extends HTMLElementBase {
     }
 
     this.#schema = coreSchema({ preserveStyles: this.hasAttribute('preserve-styles'), preserveRadios: this.hasAttribute('preserve-radios') })
+    if (this.hasAttribute('preserve-radios')) this.#basePlugins.push(inertRadioPlugin())
     if (this.hasAttribute('preserve-styles')) this.#basePlugins.push(embeddedStylesPlugin({ isolated: Boolean(this.#iframeCanvas) }))
     // Cleared before the view exists, so a transaction dispatched during mount
     // is counted as a real change rather than wiped by a later reset.
