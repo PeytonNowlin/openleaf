@@ -12,6 +12,8 @@ entries below say so explicitly when they do.
 
 ## Unreleased
 
+## 0.1.0-beta.12 - 2026-12-03
+
 ### Fixed
 
 - The release publishes directly to npm’s `latest` tag. Maintainers can repair distribution tags for a published release without cutting another version.
