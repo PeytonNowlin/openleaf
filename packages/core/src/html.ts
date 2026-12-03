@@ -54,6 +54,8 @@ export interface HtmlIOOptions {
   schema?: Schema
   /** Opt in to embedded CSS for trusted CMS content. Explicit schemas must support it. */
   preserveStyles?: boolean
+  /** Keep radio markup in trusted CMS documents. */
+  preserveRadios?: boolean
 }
 
 function resolveDocument(opts?: HtmlIOOptions): Document {
@@ -149,7 +151,7 @@ export function parseHtml(html: string, opts?: HtmlIOOptions): PMNode {
     )
   }
   assertDepthWithin(tpl.content, MAX_PARSE_DEPTH)
-  const schema = opts?.schema ?? coreSchema({ preserveStyles: opts?.preserveStyles === true })
+  const schema = opts?.schema ?? coreSchema(opts)
   const preservesStyles = Boolean(schema.spec.nodes.get('doc')?.attrs?.['embeddedStyles'])
   if (opts?.preserveStyles && !preservesStyles) {
     throw new OpenLeafError('invalid-argument', 'The explicit schema must be created with preserveStyles enabled.')

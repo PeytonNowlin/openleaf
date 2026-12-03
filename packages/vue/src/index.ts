@@ -18,6 +18,7 @@ export const OpenLeafEditor = defineComponent({
     menubar: { type: [String, Boolean], default: undefined },
     formats: { type: String, default: undefined },
     preserveStyles: { type: Boolean, default: false },
+    preserveRadios: { type: Boolean, default: false },
     lang: { type: String, default: undefined },
     for: { type: String, default: undefined },
   },
@@ -83,6 +84,7 @@ export const OpenLeafEditor = defineComponent({
           props.menubar === true ? '' : props.menubar === false ? undefined : props.menubar,
         '^formats': props.formats,
         '^preserve-styles': props.preserveStyles ? '' : undefined,
+        '^preserve-radios': props.preserveRadios ? '' : undefined,
         '^lang': props.lang,
         '^for': props.for,
       })

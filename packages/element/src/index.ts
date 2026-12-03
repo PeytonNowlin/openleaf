@@ -63,6 +63,7 @@ import {
   isolatingSelectionPlugin,
   nonEditablePlugin,
   tableCaptionPlugin,
+  inertRadioPlugin,
   onEditorPluginsChange,
   onSchemaExtensionsChange,
   parseFormatList,
@@ -613,7 +614,8 @@ export class OpenLeafEditor extends HTMLElementBase {
       this.#basePlugins.push(this.#visualAidsPlugin)
     }
 
-    this.#schema = coreSchema({ preserveStyles: this.hasAttribute('preserve-styles') })
+    this.#schema = coreSchema({ preserveStyles: this.hasAttribute('preserve-styles'), preserveRadios: this.hasAttribute('preserve-radios') })
+    if (this.hasAttribute('preserve-radios')) this.#basePlugins.push(inertRadioPlugin())
     if (this.hasAttribute('preserve-styles')) this.#basePlugins.push(embeddedStylesPlugin({ isolated: Boolean(this.#iframeCanvas) }))
     // Cleared before the view exists, so a transaction dispatched during mount
     // is counted as a real change rather than wiped by a later reset.
@@ -725,7 +727,7 @@ export class OpenLeafEditor extends HTMLElementBase {
     // undo history; rebuilding the state from scratch would discard both.
     this.#unwatchSchema = onSchemaExtensionsChange(() => {
       if (!this.#view) return
-      if (coreSchema({ preserveStyles: this.hasAttribute('preserve-styles') }) === this.#schema) return
+      if (coreSchema({ preserveStyles: this.hasAttribute('preserve-styles'), preserveRadios: this.hasAttribute('preserve-radios') }) === this.#schema) return
       console.warn(
         '@openleaf-editor/element: a schema extension registered after this editor was ' +
           'built, so its node types are not available here. A document\'s schema is ' +

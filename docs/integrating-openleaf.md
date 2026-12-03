@@ -443,6 +443,8 @@ and tests are authoritative; please report the documentation mismatch.
 For a trusted CMS page-builder module whose design lives in embedded `<style>`
 blocks, set `preserve-styles` **before mounting** the custom element:
 
+Set `preserve-radios` before mounting to keep standalone and wrapped radio inputs in trusted CMS carousel markup. The editing canvas omits the controls so they cannot change the host form. Saved HTML retains the radio type, ID, class, name, value, checked and disabled states, title, and accessibility and data attributes. Forms and other input types still follow the default filtering policy.
+
 ```html
 <openleaf-editor for="module-description" preserve-styles aria-label="Module content"></openleaf-editor>
 ```

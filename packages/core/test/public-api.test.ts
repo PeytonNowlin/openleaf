@@ -34,7 +34,7 @@ const EXPECTED_EXPORTS = [
   'onSchemaExtensionsChange',
   // preservation. `isInsidePreserved` is ADDED: authoring-plugins.md §4.1
   // requires plugin authors to call it and it was not exported.
-  'isLosslesslyUnwrappable', 'isInsidePreserved', 'unknownBlock', 'unknownInline',
+  'isLosslesslyUnwrappable', 'isInsidePreserved', 'unknownBlock', 'unknownInline', 'inertRadioPlugin',
   // url safety
   'isSafeUrl', 'safeUrlOrNull', 'isEventHandlerAttribute', 'URL_ATTRIBUTES',
   // css safety -- the vocabulary alignment and colour are allowed to write, which

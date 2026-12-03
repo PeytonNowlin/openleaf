@@ -50,6 +50,7 @@ export {
   // preserved markup breaks the byte-identical promise the layer exists to keep.
   // It was documented as mandatory and was not exported.
   isInsidePreserved,
+  inertRadioPlugin,
   unknownBlock,
   unknownInline,
 } from './preserve.js'
