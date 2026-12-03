@@ -3,19 +3,9 @@
  * Point every published package's `latest` and `beta` dist-tags at the version
  * in this working tree.
  *
- * This exists because `npm publish --tag beta` sets exactly one tag, and npm
- * only assigns `latest` implicitly on a package's FIRST publish. The result,
- * discovered after 0.1.0-beta.1 shipped: nine of ten packages still had
- * `latest` pinned to 0.1.0-beta.0, so a plain `npm install @openleaf-editor/element`
- * -- the command anybody types who does not read as far as the `@beta` suffix --
- * installed a build with no `registerImageUploader`, an API the README documents
- * with a code sample. Handing somebody a missing export is a worse first
- * impression than any argument about whether `latest` should track a
- * pre-release.
- *
- * So it should, until 1.0. There is no stable line to protect yet, and a
- * `latest` frozen at the oldest pre-release is strictly worse for every reader
- * than one that tracks the newest.
+ * The release publishes with the latest tag so ordinary installs move with
+ * the OIDC publish. The beta alias still needs an authenticated tag write.
+ * Checking both also repairs existing releases published under beta.
  *
  * Idempotent, so re-running after a partial failure is safe.
  */
@@ -79,21 +69,9 @@ function main() {
    */
   const pending = []
   for (const { name, version } of packages) {
-    let current = {}
-    try {
-      current = JSON.parse(
-        execFileSync('npm', ['view', name, 'dist-tags', '--json'], {
-          encoding: 'utf8',
-          // Quiet: a package being published for the first time has no tags to
-          // read, and npm reports that as a 404 on stderr. Dumping it would make
-          // a normal first release look like a failure.
-          stdio: ['ignore', 'pipe', 'ignore'],
-        }),
-      )
-    } catch {
-      // Unpublished, or the registry is unreachable. Fall through and let the
-      // write report the real error rather than guessing here.
-    }
+    const current = JSON.parse(execFileSync('npm', ['view', name, 'dist-tags', '--json', '--prefer-online'], {
+      encoding: 'utf8',
+    }))
     for (const tag of TAGS) {
       if (current[tag] === version) continue
       pending.push({ name, version, tag, from: current[tag] ?? '(unset)' })
@@ -120,6 +98,10 @@ function main() {
    * exit code still reports them. Re-running then picks up exactly what is left,
    * because the pending list is read from the registry each time.
    */
+  if (!dryRun && process.env.GITHUB_ACTIONS === 'true') {
+    // Fail once on an expired Actions secret, before attempting a write per package.
+    execFileSync('npm', ['whoami'], { stdio: 'inherit' })
+  }
   const failed = []
   for (const { name, version, tag } of pending) {
     const args = ['dist-tag', 'add', `${name}@${version}`, tag]
@@ -139,14 +121,12 @@ function main() {
     console.error(
       `\n${failed.length} of ${pending.length} could not be moved:\n` +
         failed.map((f) => `  ${f}`).join('\n') +
-        '\n\nRe-run to retry only these. An npm automation token in\n' +
-        '`//registry.npmjs.org/:_authToken` is exempt from 2FA and does the lot\n' +
-        'in one pass.',
+        '\n\nCheck the package-write credential and run Release with tags_only to retry.',
     )
     process.exitCode = 1
     return
   }
-  console.log(`\nall ${pending.length} dist-tag(s) moved to ${packages[0].version}`)
+  if (!dryRun) console.log(`\nall ${pending.length} dist-tag(s) moved to ${packages[0].version}`)
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main()

@@ -26,12 +26,11 @@ them from reusing an older Node.js patch from the runner cache.
 4. **Commits and tags locally**, then publishes, then pushes. That order is
    deliberate: a publish that fails leaves the runner discarded and `main`
    untouched, rather than leaving a tag for a version that does not exist.
-5. **Publishes** every package under the `beta` tag, then runs
-   `scripts/dist-tags.mjs` so `latest` and `beta` both point at the new version.
+5. **Publishes** every package under `latest` through OIDC.
    Until 1.0, `latest` tracks the newest prerelease; the reasoning is at the top
    of that script.
 6. **Cuts a GitHub release** whose notes are the changelog section it just
-   closed, verbatim.
+   closed, verbatim. It then runs `scripts/dist-tags.mjs` to align the secondary `beta` alias.
 7. **Raises the alarm if any of that failed** — an issue titled `The Monday
    release is red`, which the next green scheduled run closes by itself. A
    scheduled run blocks nothing and requests nobody, so a failed release is
@@ -59,6 +58,7 @@ Actions → Release → *Run workflow*:
 - **dry_run** runs the whole gate and a `pnpm publish --dry-run`, writing
   nothing to npm or to git. This is the safe way to check the workflow itself
   after editing it.
+- **tags_only** checks the version recorded on main against its Git tag and synchronizes its npm aliases. Use this after renewing `NPM_TOKEN`. It skips the build, version bump, publish, and GitHub release. Combine it with **dry_run** to list pending changes.
 - **version** sets an explicit version, and is **required whenever the line
   moves** — `0.2.0-beta.0`, or the first stable `0.1.0`. `bump.mjs` only infers
   `beta.N` → `beta.N+1` and errors on anything else, because choosing between
@@ -140,7 +140,7 @@ So a new package is bootstrapped once, by hand, with your own credentials and
 2FA:
 
 ```sh
-pnpm --filter @openleaf-editor/<name> publish --access public --tag beta
+pnpm --filter @openleaf-editor/<name> publish --access public --tag latest
 node scripts/trust-publishers.mjs        # now it can be trusted
 ```
 
@@ -162,17 +162,7 @@ hours after 0.1.0-beta.2 shipped, so it has never been published.
 Use a granular token scoped to `@openleaf-editor` with read and write on
 packages, and nothing else.
 
-Two things make that acceptable. It cannot answer a 2FA prompt either, which is
-why the script reads the registry first and writes only the tags that are
-actually wrong. And it is a pre-1.0 artifact: once `latest` tracks a stable line
-instead of the newest prerelease, publishes set `latest` implicitly, and this
-step and its secret both go away.
-
-Because of it, do **not** turn on *Publishing access → require two-factor
-authentication and disallow tokens* while that step exists. It does not affect
-trusted publishing, so the publish would keep working -- and the dist-tag writes
-would start failing every Monday, leaving `latest` pinned to whichever
-prerelease it last reached. That setting is the right end state, after 1.0.
+For an unattended run, the token needs permission to update package tags without an interactive 2FA prompt. Rotate it before its expiration. If npm rejects it, renew the GitHub Actions secret and run **tags_only**. The GitHub release and the default npm install are already recorded when this step runs.
 
 Also check once, before trusting the first unattended run: that `main` accepts a
 push from `GITHUB_TOKEN`. If branch protection rejects it, the publish will have

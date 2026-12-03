@@ -9,7 +9,7 @@ name: Release
 #
 # What makes an unattended publish defensible here rather than reckless:
 #
-#   - It publishes to the `beta` tag on an 0.x line. There is no stable channel
+#   - It publishes to `latest` on the pre-1.0 line and synchronizes `beta`. There is no stable channel
 #     to break, and `docs/integrating-openleaf.md` already tells integrators the
 #     channel moves.
 #   - It runs the same FULL three-engine gate required on pull requests.
@@ -30,6 +30,10 @@ on:
     inputs:
       dry_run:
         description: 'Run the gate and a publish dry run, write nothing to npm or git'
+        type: boolean
+        default: false
+      tags_only:
+        description: 'Repair npm tags for the recorded release without publishing a new version'
         type: boolean
         default: false
       version:
@@ -69,7 +73,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Require the release push identity before publishing
-        if: '!inputs.dry_run'
+        if: '!inputs.dry_run && !inputs.tags_only'
         env:
           RELEASE_KEY: ${{ secrets.OPENLEAF_RELEASE_KEY }}
         run: |
@@ -112,6 +116,7 @@ jobs:
       # run of this workflow measures from the last tag that actually exists.
       - name: Anything to release?
         id: changed
+        if: '!inputs.tags_only'
         run: |
           last=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
           if [ -z "$last" ]; then
@@ -129,7 +134,7 @@ jobs:
           echo "last=$last" >> "$GITHUB_OUTPUT"
 
       - name: Nothing to release
-        if: steps.changed.outputs.release != 'true'
+        if: ${{ !inputs.tags_only && steps.changed.outputs.release != 'true' }}
         run: echo "No commits since ${{ steps.changed.outputs.last }}. Skipping this week."
 
       - run: pnpm install --frozen-lockfile
@@ -218,25 +223,8 @@ jobs:
           # branch it does not consider the publish branch, and the runner's
           # tree carries the uncommitted bump on a dry run.
           pnpm -r --filter "./packages/**" publish \
-            --access public --tag beta --no-git-checks \
+            --access public --tag latest --no-git-checks \
             ${{ inputs.dry_run && '--dry-run' || '' }}
-
-      # `npm publish --tag beta` sets exactly one tag, and npm only assigns
-      # `latest` implicitly on a package's first publish -- so without this,
-      # `npm install @openleaf-editor/element` keeps installing 0.1.0-beta.0.
-      # The long version of that story is at the top of scripts/dist-tags.mjs.
-      #
-      # This is the one step OIDC cannot do: the credential npm mints from the
-      # trust exchange is good for `publish` and `stage publish` and nothing
-      # else, so moving a dist-tag still needs a real token. It is a granular
-      # token scoped to @openleaf-editor, and it is a pre-1.0 artifact -- once
-      # `latest` tracks a stable line, publishes set it implicitly and this step
-      # and its secret both go away.
-      - name: Point latest and beta at the new version
-        if: steps.changed.outputs.release == 'true' && !inputs.dry_run
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: node scripts/dist-tags.mjs
 
       - name: Push the bump and the tag
         if: steps.changed.outputs.release == 'true' && !inputs.dry_run
@@ -258,6 +246,23 @@ jobs:
           ' CHANGELOG.md > release-notes.md
           gh release create "v$VERSION" \
             --title "v$VERSION" --notes-file release-notes.md --prerelease
+
+      # Publishing under latest moves the default install with OIDC. The secondary
+      # beta alias needs a package-write token. Record the GitHub release first so
+      # a token failure can be retried without bumping or republishing.
+      - name: Synchronize npm distribution tags
+        if: inputs.tags_only || (steps.changed.outputs.release == 'true' && !inputs.dry_run)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          version=$(node -p "require('./packages/core/package.json').version")
+          git merge-base --is-ancestor "v$version" HEAD
+          if [ "$DRY_RUN" = true ]; then
+            node scripts/dist-tags.mjs --dry-run
+          else
+            node scripts/dist-tags.mjs
+          fi
 
   alarm:
     name: Release alarm
