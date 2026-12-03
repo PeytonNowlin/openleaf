@@ -12,6 +12,8 @@ entries below say so explicitly when they do.
 
 ## Unreleased
 
+## 0.1.0-beta.11 - 2026-12-03
+
 ### Added
 
 - Trusted CMS editors can enable `preserve-radios` to retain CSS carousel controls through editing and saving.
