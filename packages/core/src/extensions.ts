@@ -58,7 +58,7 @@ import {
   serializeDeclarations,
 } from './css.js'
 import { OpenLeafError } from './errors.js'
-import { serializationTarget } from './preserve.js'
+import { serializationTarget, unknownBlockSpec, unknownInlineSpec } from './preserve.js'
 import { coreMarks, coreNodes, listStart } from './schema.js'
 import { CARRIED_STYLE_SCRUBS } from './tables.js'
 import { isWritableAttributeName, safeId } from './tokens.js'
@@ -642,10 +642,15 @@ function coreMarksWithCarriedAttributes(): OrderedMap<MarkSpec> {
 export interface SchemaOptions {
   /** Preserve embedded CSS as inert metadata for trusted CMS documents. */
   preserveStyles?: boolean
+  /** Keep standalone carousel radios in trusted CMS content. */
+  preserveRadios?: boolean
 }
 
 export function createSchema(list: readonly SchemaExtension[] = [], options: SchemaOptions = {}): Schema {
   let nodes = coreNodesWithCarriedAttributes()
+  if (options.preserveRadios) {
+    nodes = nodes.update('unknown_block', unknownBlockSpec(true)).update('unknown_inline', unknownInlineSpec(true))
+  }
   let marks = coreMarksWithCarriedAttributes()
   const claimed = new Map<string, string>()
 
@@ -681,8 +686,7 @@ export function createSchema(list: readonly SchemaExtension[] = [], options: Sch
   return new Schema({ nodes, marks })
 }
 
-let cached: Schema | null = null
-let cachedWithStyles: Schema | null = null
+const schemas = new Map<string, Schema>()
 let subscribed = false
 
 /**
@@ -725,14 +729,14 @@ export function coreSchema(options: SchemaOptions = {}): Schema {
   if (!subscribed) {
     subscribed = true
     onSchemaExtensionsChange(() => {
-      cached = null
-      cachedWithStyles = null
+      schemas.clear()
     })
   }
-  if (options.preserveStyles) {
-    if (!cachedWithStyles) cachedWithStyles = createSchema(registeredSchemaExtensions(), options)
-    return cachedWithStyles
+  const key = JSON.stringify([Boolean(options.preserveStyles), Boolean(options.preserveRadios)])
+  let schema = schemas.get(key)
+  if (!schema) {
+    schema = createSchema(registeredSchemaExtensions(), options)
+    schemas.set(key, schema)
   }
-  if (!cached) cached = createSchema(registeredSchemaExtensions())
-  return cached
+  return schema
 }

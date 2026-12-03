@@ -55,6 +55,7 @@ Changing any of these later has no effect without recreating the element.
 | `content-css` | comma-separated URLs | Stylesheets scoped onto the default canvas, or linked natively inside `canvas="iframe"`. Session Preview and Print load the same URLs unscoped inside their iframe, because that document is not under the canvas scope root. **Trusted configuration** — the URL is fetched and adopted document-wide with no origin check, so it must never be attacker-controlled. |
 | `canvas` | `iframe` or omitted | Mount-time opt-in for a full editor’s isolated viewport. Inline editors remain in the host document. See [isolated module viewport](integrating-openleaf.md#isolated-module-viewport). |
 | `preserve-styles` | present / absent | Trusted CMS mode, set before mount. Keeps embedded CSS as document metadata and renders local rules under a per-editor CSS scope. See [CMS module styles](integrating-openleaf.md#cms-module-styles). |
+| `preserve-radios` | present / absent | Retain radio controls in trusted CMS HTML and omit them from the editing canvas. Set before mount. |
 | `inline` | present / absent | Hide chrome until the editor is focused. |
 | `autoresize` | present / absent | Grow the canvas with the document. Sizes with CSS (`height: auto`); does not write a pixel height. |
 | `toolbar-overflow` | present / absent | Collapse overflowing groups into a More menu. |

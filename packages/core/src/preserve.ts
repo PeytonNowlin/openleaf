@@ -116,12 +116,12 @@ export function hasMediaFallback(el: Element): boolean {
  * unsafe iframe is still dropped rather than preserved, but a `<video>` carrying
  * a download link is preserved instead of being deleted along with it.
  */
-const preserveMediaWithFallback = ['video', 'audio'].map((tag) => ({
+const preserveMediaWithFallback = (preserveRadios: boolean) => ['video', 'audio'].map((tag) => ({
   tag,
   priority: 45,
   getAttrs(dom: HTMLElement) {
     if (!hasMediaFallback(dom)) return false
-    return { html: scrub(dom), tag: dom.nodeName.toLowerCase() }
+    return { html: scrub(dom, preserveRadios), tag: dom.nodeName.toLowerCase() }
   },
 }))
 
@@ -148,12 +148,19 @@ const dropDeclinedMedia = ['iframe', 'video', 'audio'].map((tag) => ({
  * way, for the same reason, and a second scrubber that drifted from this one
  * would be a hole in exactly the code path that exists to close holes.
  */
-export function scrub(el: Element): string {
+function isRadio(el: Element): boolean {
+  return el.namespaceURI === 'http://www.w3.org/1999/xhtml' && el.localName === 'input' &&
+    el.getAttribute('type')?.toLowerCase() === 'radio'
+}
+
+const radioAttributes = new Set(['type', 'id', 'class', 'name', 'value', 'checked', 'disabled', 'title'])
+
+export function scrub(el: Element, preserveRadios = false): string {
   const clone = el.cloneNode(true) as Element
 
   const visit = (node: Element): void => {
     for (const child of Array.from(node.children)) {
-      if (NEVER_INSIDE_PRESERVED.has(child.nodeName.toLowerCase())
+      if ((NEVER_INSIDE_PRESERVED.has(child.nodeName.toLowerCase()) && !(preserveRadios && isRadio(child)))
         || (child.nodeName.toLowerCase() === 'iframe' && !safeEmbedSrc(child.getAttribute('src')))) {
         child.remove()
         continue
@@ -166,6 +173,11 @@ export function scrub(el: Element): string {
       else node.removeAttribute('allow')
     }
     for (const attr of Array.from(node.attributes)) {
+      if (preserveRadios && isRadio(node) && !radioAttributes.has(attr.name) &&
+          !attr.name.startsWith('data-') && !attr.name.startsWith('aria-')) {
+        node.removeAttribute(attr.name)
+        continue
+      }
       if (isEventHandlerAttribute(attr.name)) {
         node.removeAttribute(attr.name)
         continue
@@ -391,10 +403,16 @@ export function isInsidePreserved(node: Element | null): boolean {
   return false
 }
 
-function rebuildOrCarry(html: string, fallbackTag: 'div' | 'span'): Element {
+function rebuildOrCarry(html: string, fallbackTag: 'div' | 'span', preserveRadios: boolean): Element {
   const doc = ownerDocument()
   const rebuilt = elementFromHtml(html, doc)
   if (rebuilt) {
+    if (preserveRadios && !serializationDocument) {
+      // A disabled control can still join a radio group. Keep controls out of
+      // the editing DOM entirely, including those inside an opaque CMS wrapper.
+      if (isRadio(rebuilt)) return doc.createElement('span')
+      for (const radio of rebuilt.querySelectorAll('input[type="radio" i]')) radio.replaceWith(doc.createElement('span'))
+    }
     preservedElements.add(rebuilt)
     return rebuilt
   }
@@ -408,37 +426,45 @@ function rebuildOrCarry(html: string, fallbackTag: 'div' | 'span'): Element {
  * Block-level preserved content. An atom: the editor can select, move and
  * delete it, but never edits its interior, so its markup cannot drift.
  */
-export const unknownBlock: NodeSpec = {
-  group: 'block',
-  atom: true,
-  selectable: true,
-  isolating: true,
-  attrs: {
-    html: { default: '' },
-    tag: { default: 'div' },
-  },
-  parseDOM: [
-    ...dropRules,
-    ...preserveMediaWithFallback,
-    ...dropDeclinedMedia,
-    {
-      tag: '*',
-      // Lowest priority: every real rule in the schema gets first refusal.
-      // This only ever fires for markup nothing else claimed.
-      priority: 0,
-      getAttrs(dom) {
-        const el = dom as Element
-        // Returning false declines the rule, so ProseMirror falls through
-        // to its default behaviour -- unwrap, keep the children editable.
-        if (isLosslesslyUnwrappable(el)) return false
-        return { html: scrub(el), tag: el.nodeName.toLowerCase() }
-      },
+export function unknownBlockSpec(preserveRadios: boolean): NodeSpec {
+  return {
+    group: 'block',
+    atom: true,
+    selectable: true,
+    isolating: true,
+    attrs: {
+      html: { default: '' },
+      tag: { default: 'div' },
     },
-  ],
-  toDOM(node) {
-    return rebuildOrCarry(node.attrs['html'] as string, 'div')
-  },
+    parseDOM: [
+      ...(preserveRadios ? [{
+        tag: 'input[type="radio" i]', priority: 101,
+        getAttrs: (el: HTMLElement) => isRadio(el) ? { html: scrub(el, true), tag: 'input' } : false,
+      }] : []),
+      ...dropRules,
+      ...preserveMediaWithFallback(preserveRadios),
+      ...dropDeclinedMedia,
+      {
+        tag: '*',
+        // Lowest priority: every real rule in the schema gets first refusal.
+        // This only ever fires for markup nothing else claimed.
+        priority: 0,
+        getAttrs(dom) {
+          const el = dom as Element
+          // Returning false declines the rule, so ProseMirror falls through
+          // to its default behaviour -- unwrap, keep the children editable.
+          if (isLosslesslyUnwrappable(el)) return false
+          return { html: scrub(el, preserveRadios), tag: el.nodeName.toLowerCase() }
+        },
+      },
+    ],
+    toDOM(node) {
+      return rebuildOrCarry(node.attrs['html'] as string, 'div', preserveRadios)
+    },
+  }
 }
+
+export const unknownBlock = unknownBlockSpec(false)
 
 /**
  * Where the inline catch-all is allowed to fire.
@@ -555,47 +581,55 @@ export const CLOSES_OPEN_P: ReadonlySet<string> = new Set([
  * paragraph -- the `<o:p>` and `<w:sdt>` debris of a Word paste, custom
  * inline web components, legacy `<font>` runs.
  */
-export const unknownInline: NodeSpec = {
-  group: 'inline',
-  inline: true,
-  atom: true,
-  selectable: true,
-  attrs: {
-    html: { default: '' },
-    tag: { default: 'span' },
-  },
-  parseDOM: [
-    ...dropRules,
-    ...preserveMediaWithFallback,
-    ...dropDeclinedMedia,
-    {
-      tag: '*',
-      // Higher than unknownBlock's catch-all: inline gets first refusal so
-      // the block rule cannot claim inline debris and split the paragraph
-      // that contained it.
-      priority: 1,
-      context: INLINE_CONTEXT,
-      getAttrs(dom) {
-        const el = dom as Element
-        if (isLosslesslyUnwrappable(el)) return false
-        // A block-level element inside a paragraph-holding container must not
-        // become an inline atom: emitting it inside `<p>` is markup the HTML
-        // parser will not re-parse as itself. Declining lets unknownBlock
-        // claim it, which blockquote (`block+`) and list_item (`paragraph
-        // block*`) can hold. `<ins>` and custom elements stay on this path.
-        // `figcaption` is on CLOSES_OPEN_P, but declining it in summary/heading
-        // sends it to unknownBlock, which those containers cannot hold.
-        const tag = el.nodeName.toLowerCase()
-        if (tag === 'figcaption') {
-          if (el.parentElement?.nodeName.toLowerCase() === 'p') return false
-        } else if (CLOSES_OPEN_P.has(tag)) {
-          return false
-        }
-        return { html: scrub(el), tag: el.nodeName.toLowerCase() }
-      },
+export function unknownInlineSpec(preserveRadios: boolean): NodeSpec {
+  return {
+    group: 'inline',
+    inline: true,
+    atom: true,
+    selectable: true,
+    attrs: {
+      html: { default: '' },
+      tag: { default: 'span' },
     },
-  ],
-  toDOM(node) {
-    return rebuildOrCarry(node.attrs['html'] as string, 'span')
-  },
+    parseDOM: [
+      ...(preserveRadios ? [{
+        tag: 'input[type="radio" i]', priority: 102, context: INLINE_CONTEXT,
+        getAttrs: (el: HTMLElement) => isRadio(el) ? { html: scrub(el, true), tag: 'input' } : false,
+      }] : []),
+      ...dropRules,
+      ...preserveMediaWithFallback(preserveRadios),
+      ...dropDeclinedMedia,
+      {
+        tag: '*',
+        // Higher than unknownBlock's catch-all: inline gets first refusal so
+        // the block rule cannot claim inline debris and split the paragraph
+        // that contained it.
+        priority: 1,
+        context: INLINE_CONTEXT,
+        getAttrs(dom) {
+          const el = dom as Element
+          if (isLosslesslyUnwrappable(el)) return false
+          // A block-level element inside a paragraph-holding container must not
+          // become an inline atom: emitting it inside `<p>` is markup the HTML
+          // parser will not re-parse as itself. Declining lets unknownBlock
+          // claim it, which blockquote (`block+`) and list_item (`paragraph
+          // block*`) can hold. `<ins>` and custom elements stay on this path.
+          // `figcaption` is on CLOSES_OPEN_P, but declining it in summary/heading
+          // sends it to unknownBlock, which those containers cannot hold.
+          const tag = el.nodeName.toLowerCase()
+          if (tag === 'figcaption') {
+            if (el.parentElement?.nodeName.toLowerCase() === 'p') return false
+          } else if (CLOSES_OPEN_P.has(tag)) {
+            return false
+          }
+          return { html: scrub(el, preserveRadios), tag: el.nodeName.toLowerCase() }
+        },
+      },
+    ],
+    toDOM(node) {
+      return rebuildOrCarry(node.attrs['html'] as string, 'span', preserveRadios)
+    },
+  }
 }
+
+export const unknownInline = unknownInlineSpec(false)

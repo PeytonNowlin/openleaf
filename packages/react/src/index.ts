@@ -70,6 +70,7 @@ export interface OpenLeafEditorProps
   'content-css'?: string
   /** Preserve embedded CSS for trusted CMS HTML; set before mount. */
   'preserve-styles'?: boolean
+  'preserve-radios'?: boolean
   /** Isolated viewport for full editors; set before mount. */
   canvas?: 'iframe'
   /** UI locale, matched against registerTranslations(). */
@@ -108,6 +109,7 @@ const BOOLEAN_PROPS = [
   'autoresize',
   'toolbar-overflow',
   'preserve-styles',
+  'preserve-radios',
   'readonly',
 ] as const
 

@@ -209,6 +209,8 @@ render only within that canvas; the default HTML filter is unchanged. Read
 [CMS module styles](docs/integrating-openleaf.md#cms-module-styles) for the server
 policy, stylesheet support, and document metadata contract.
 
+Set `preserve-radios` before mounting to keep standalone and wrapped radio inputs in trusted CMS carousel markup. The editing canvas omits the controls so they cannot change the host form. Saved HTML retains the radio type, ID, class, name, value, checked and disabled states, title, and accessibility and data attributes. Forms and other input types still follow the default filtering policy.
+
 ### Editor chrome
 
 The default canvas shares the host document and inherits its typography. Full

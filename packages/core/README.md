@@ -158,3 +158,5 @@ schema must be built with `coreSchema({ preserveStyles: true })` or
 `createSchema(extensions, { preserveStyles: true })`. Serialization emits CSS as
 leading style blocks. The default schema and filtering remain unchanged.
 See [CMS module styles](../../docs/integrating-openleaf.md#cms-module-styles).
+
+Use `preserveRadios: true` with `roundTrip`, `parseHtml`, or schema construction to preserve radio inputs in trusted CMS carousel markup. The default parser and server sanitizer continue to filter form controls.

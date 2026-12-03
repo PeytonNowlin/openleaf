@@ -177,6 +177,8 @@ rules under a per-editor CSS scope. Default filtering still drops style blocks.
 See [CMS module styles](../../docs/integrating-openleaf.md#cms-module-styles) for
 round-trip behavior, supported rules, and the required server-side policy.
 
+Set `preserve-radios` before mounting to keep standalone and wrapped radio inputs in trusted CMS carousel markup. The editing canvas omits the controls so they cannot change the host form. Saved HTML retains the radio type, ID, class, name, value, checked and disabled states, title, and accessibility and data attributes. Forms and other input types still follow the default filtering policy.
+
 ## Isolated HTML module viewport
 
 Set `canvas="iframe"` before mounting a full editor to keep viewport units,
